@@ -19,26 +19,34 @@ final class DemarkSanitizer
         // 2. BOM explicite
         $text = preg_replace('/\x{FEFF}/u', '', $text) ?? $text;
 
-        // 3. NFKC — fusionne compatibilité, ligatures, alphabets mathématiques
+        // 3. Préserver les ellipses quand la typographie n'est pas aplatie
+        $ellipsisMap = [];
+        if (!$flattenTypography) {
+            [$text, $ellipsisMap] = self::extractEllipsisSequences($text);
+        }
+
+        // 4. NFKC — fusionne compatibilité, ligatures, alphabets mathématiques
         $normalized = \Normalizer::normalize($text, \Normalizer::FORM_KC);
         if ($normalized !== false) {
             $text = $normalized;
         }
 
-        // 4. Fins de ligne canoniques
+        // 5. Limiter les marques diacritiques consécutives
+        $text = self::limitConsecutiveCombiningMarks($text);
+
+        // 6. Fins de ligne canoniques
         $text = preg_replace('/\r\n|\r|\x{2028}|\x{2029}/u', "\n", $text) ?? $text;
 
-        // 5. Preserve emoji sequences (ZWJ / VS / flags / keycaps / skin tones)
+        // 7. Preserve emoji sequences (ZWJ / VS / flags / keycaps / skin tones)
         [$text, $emojiMap, $emojiPreserved] = self::extractEmojiSequences($text);
 
-        // 6. Destruction canaux cachés
+        // 8. Destruction canaux cachés
         $text = self::stripHiddenChannels($text);
         [$text, $homoglyphsReplaced] = self::latinizeMixedLookalikes($text);
 
-        // 7. Espaces exotiques (Zs) → espace simple
+        // 9. Espaces exotiques (Zs) → espace simple
         $text = preg_replace('/\p{Zs}/u', ' ', $text) ?? $text;
 
-        // 8. Contrôles ASCII hors \t\n
         $text = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', '', $text) ?? $text;
 
         // 9. Optionnel : aplatir ponctuation signature-LLM
@@ -51,6 +59,10 @@ final class DemarkSanitizer
         $text = preg_replace("/\n{3,}/", "\n\n", $text) ?? $text;
         $text = preg_replace('/[ \t]{2,}/', ' ', $text) ?? $text;
         $text = trim($text);
+
+        if (!$flattenTypography && $ellipsisMap !== []) {
+            $text = self::restoreEllipsisSequences($text, $ellipsisMap);
+        }
 
         // 11. Restore emoji
         $text = self::restoreEmojiSequences($text, $emojiMap);
@@ -87,6 +99,60 @@ final class DemarkSanitizer
         $text = preg_replace('/[\x{00AD}\x{034F}\x{115F}\x{1160}\x{17B4}\x{17B5}\x{180E}\x{3164}\x{FFA0}\x{2800}]/u', '', $text) ?? $text;
 
         return $text;
+    }
+
+    private static function extractEllipsisSequences(string $text): array
+    {
+        $prefix = '@@DMK_ELL';
+        while (str_contains($text, $prefix)) {
+            $prefix .= 'X';
+        }
+
+        $map = [];
+        $count = 0;
+        $text = preg_replace_callback('/\x{2026}/u', static function (array $m) use (&$map, &$count, $prefix): string {
+            $key = $prefix . $count . '@@';
+            $map[$key] = $m[0];
+            $count++;
+            return $key;
+        }, $text) ?? $text;
+
+        return [$text, $map];
+    }
+
+    private static function limitConsecutiveCombiningMarks(string $text, int $maxConsecutiveMarks = 2): string
+    {
+        if ($text === '' || $maxConsecutiveMarks < 1) {
+            return $text;
+        }
+
+        $len = mb_strlen($text, 'UTF-8');
+        $out = '';
+        $run = 0;
+
+        for ($i = 0; $i < $len; $i++) {
+            $ch = mb_substr($text, $i, 1, 'UTF-8');
+            if (preg_match('/\p{Mn}/u', $ch) === 1) {
+                $run++;
+                if ($run <= $maxConsecutiveMarks) {
+                    $out .= $ch;
+                }
+                continue;
+            }
+
+            $run = 0;
+            $out .= $ch;
+        }
+
+        return $out;
+    }
+
+    private static function restoreEllipsisSequences(string $text, array $map): string
+    {
+        if ($map === []) {
+            return $text;
+        }
+        return strtr($text, $map);
     }
 
     private static function extractEmojiSequences(string $text): array
