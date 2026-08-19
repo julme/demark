@@ -327,6 +327,8 @@ assertSame('en dash flattened', S("n\u{2013}dash", true), 'n-dash');
 
 assertSame('two combining marks preserved', S("a\u{0301}\u{0301}"), "\u{00E1}\u{0301}");
 assertSame('three combining marks capped', S("a\u{0301}\u{0301}\u{0301}"), "\u{00E1}\u{0301}\u{0301}");
+assertSame('four combining marks capped', S("a\u{0301}\u{0301}\u{0301}\u{0301}"), "\u{00E1}\u{0301}\u{0301}");
+assertSame('mixed combining marks capped', S("a\u{0301}\u{0302}\u{0303}\u{0304}\u{0305}"), "\u{00E1}\u{0302}\u{0303}");
 assertSame('combining run reset after separator', S("a\u{0301}\u{0301}\u{0301} b\u{0301}\u{0301}\u{0301}"), "\u{00E1}\u{0301}\u{0301} \u{0062}\u{0301}\u{0301}");
 
 // ---------------------------------------------------------------------------
