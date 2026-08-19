@@ -311,6 +311,7 @@ assertSame('ellipsis flattened', S("wait\u{2026}", true), 'wait...');
 assertSame('ellipsis kept when flatten false', S("wait\u{2026}", false), "wait\u{2026}");
 assertSame('ellipsis kept by default', S("wait\u{2026}"), "wait\u{2026}");
 assertSame('multiple ellipses preserved when flatten false', S("a\u{2026}\u{2026}b"), "a\u{2026}\u{2026}b");
+assertSame('ellipsis placeholder collision', S("@@DMK_ELL0@@\u{2026}"), "@@DMK_ELL0@@\u{2026}");
 assertSame('curly quotes flattened', S("\u{201C}quoted\u{201D}", true), '"quoted"');
 assertSame('curly quotes kept by default', S("\u{201C}quoted\u{201D}"), "\u{201C}quoted\u{201D}");
 assertSame('en dash flattened', S("n\u{2013}dash", true), 'n-dash');
