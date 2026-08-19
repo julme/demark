@@ -10,7 +10,7 @@ Hors scope : watermarks statistiques n-grammes (KGW / De-mark ICML). On reste su
 - [x] **Ellipse `…` aplatie même sans l'option** — NFKC décompose `U+2026` → `...` (incohérent avec la décision « typo française préservée par défaut », cf. test `ellipsis nfkc even without flatten`). Protéger `…` par placeholder avant NFKC quand `flatten=false`.
 - [ ] **Sur-normalisation NFKC** — `m²`→`m2`, `½`→`1⁄2`, `№`→`No`, `1ºC`→`1oC` (vérifié). Ces caractères de compatibilité sont légitimes et porteurs de sens ; définir une liste protégée (exposants, ordinaux, fractions) sauvegardée/restaurée autour du NFKC.
 - [x] **Zalgo / empilement de diacritiques** — `á́́́` passe intact aujourd'hui ; N marques combinantes empilées = canal stégo (et rendu cassé). Limiter à 1–2 `\p{Mn}` consécutives après NFKC.
-- [ ] **Tests d'idempotence + propriétés** — `sanitize(sanitize(x)) === sanitize(x)` sur tout le corpus de tests ; propriété globale : aucune `\p{C}` hors `\t\n` en sortie. Fuzz léger avec codepoints aléatoires.
+- [x] **Tests d'idempotence + propriétés** — `sanitize(sanitize(x)) === sanitize(x)` sur tout le corpus de tests ; propriété globale : aucune `\p{C}` hors `\t\n` en sortie. Fuzz léger avec codepoints aléatoires.
 
 ## Confort
 

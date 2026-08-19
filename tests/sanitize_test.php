@@ -85,6 +85,84 @@ function assertContains(string $name, string $haystack, string $needle): void
     assertTrue($name, str_contains($haystack, $needle));
 }
 
+function removeEmojiForCategoryCheck(string $text): string
+{
+    $emojiPattern = '/'
+        . '(?:'
+        .   '\p{Extended_Pictographic}'
+        .   '(?:\x{FE0E}|\x{FE0F}|[\x{1F3FB}-\x{1F3FF}])?'
+        . ')'
+        . '(?:'
+        .   '\x{200D}'
+        .   '\p{Extended_Pictographic}'
+        .   '(?:\x{FE0E}|\x{FE0F}|[\x{1F3FB}-\x{1F3FF}])?'
+        . ')+'
+        . '|[#*0-9]\x{FE0F}?\x{20E3}'
+        . '|[\x{1F1E6}-\x{1F1FF}]{2}'
+        . '|\p{Extended_Pictographic}[\x{1F3FB}-\x{1F3FF}]'
+        . '|\p{Extended_Pictographic}[\x{FE0E}\x{FE0F}]'
+        . '/u';
+
+    return preg_replace($emojiPattern, '', $text) ?? $text;
+}
+
+function assertNoDisallowedCategoryC(string $name, string $text): void
+{
+    $withoutEmoji = removeEmojiForCategoryCheck($text);
+    assertTrue($name, preg_match('/[\p{C}&&[^\x{0009}\x{000A}]]/u', $withoutEmoji) !== 1);
+}
+
+function assertSanitizeIdempotent(string $name, string $input, bool $flatten = false): void
+{
+    $sanitized = S($input, $flatten);
+    assertSame("idempotent: {$name}" . ($flatten ? ' (flatten)' : ''), $sanitized, S($sanitized, $flatten));
+    assertNoDisallowedCategoryC("no category C in sanitized output: {$name}" . ($flatten ? ' (flatten)' : ''), $sanitized);
+}
+
+function randomSafeUnicodeChar(): string
+{
+    $ranges = [
+        [0x20, 0x7E],
+        [0xA0, 0x2FF],
+        [0x370, 0x4FF],
+        [0x1F00, 0x1FFF],
+        [0x2000, 0x2FFF],
+    ];
+
+    while (true) {
+        [$min, $max] = $ranges[array_rand($ranges)];
+        $cp = mt_rand($min, $max);
+
+        if (0xD800 <= $cp && $cp <= 0xDFFF) {
+            continue;
+        }
+
+        $ch = mb_chr($cp, 'UTF-8');
+        if ($ch === false || preg_match('/\p{C}/u', $ch) === 1) {
+            continue;
+        }
+
+        return $ch;
+    }
+}
+
+function makeUnicodeFuzzText(int $length): string
+{
+    $markers = ["\u{200B}", "\u{200C}", "\u{200D}", "\u{FEFF}", "\u{034F}", "\u{00AD}", "\u{2800}", "\u{180E}", "\u{E000}", "\u{E0061}"];
+    $out = '';
+
+    for ($i = 0; $i < $length; $i++) {
+        if (mt_rand(1, 5) === 1) {
+            $out .= $markers[array_rand($markers)];
+            continue;
+        }
+
+        $out .= randomSafeUnicodeChar();
+    }
+
+    return $out;
+}
+
 function S(string $text, bool $flatten = false): string
 {
     return DemarkSanitizer::sanitize($text, $flatten);
@@ -226,10 +304,20 @@ assertSame('em dash kept when flatten false', S($emDash, false), $emDash);
 assertSame('em dash kept by default', S($emDash), $emDash);
 assertSame('em dash flattened', S($emDash, true), 'wait-what');
 assertSame('ellipsis flattened', S("wait\u{2026}", true), 'wait...');
-assertSame('ellipsis nfkc even without flatten', S("wait\u{2026}"), 'wait...');
+assertSame('ellipsis kept when flatten false', S("wait\u{2026}", false), "wait\u{2026}");
+assertSame('ellipsis kept by default', S("wait\u{2026}"), "wait\u{2026}");
+assertSame('multiple ellipses preserved when flatten false', S("a\u{2026}\u{2026}b"), "a\u{2026}\u{2026}b");
 assertSame('curly quotes flattened', S("\u{201C}quoted\u{201D}", true), '"quoted"');
 assertSame('curly quotes kept by default', S("\u{201C}quoted\u{201D}"), "\u{201C}quoted\u{201D}");
 assertSame('en dash flattened', S("n\u{2013}dash", true), 'n-dash');
+
+// ---------------------------------------------------------------------------
+// Combining marks / Zalgo
+// ---------------------------------------------------------------------------
+
+assertSame('two combining marks preserved', S("a\u{0301}\u{0301}"), "\u{00E1}\u{0301}");
+assertSame('three combining marks capped', S("a\u{0301}\u{0301}\u{0301}"), "\u{00E1}\u{0301}\u{0301}");
+assertSame('combining run reset after separator', S("a\u{0301}\u{0301}\u{0301} b\u{0301}\u{0301}\u{0301}"), "\u{00E1}\u{0301}\u{0301} \u{0062}\u{0301}\u{0301}");
 
 // ---------------------------------------------------------------------------
 // Stats API
@@ -275,6 +363,34 @@ assertSame(
     S("\u{FEFF}  \u{FF21}\u{200B}B  "),
     'AB'
 );
+
+// ---------------------------------------------------------------------------
+// Properties
+// ---------------------------------------------------------------------------
+
+mt_srand(424242);
+
+foreach ([
+    'empty' => '',
+    'ascii' => 'The quick brown fox',
+    'with zwsp' => "hel\u{200B}lo",
+    'with bom' => "\u{FEFF}  hello\u{00A0}world",
+    'spoof click' => "\u{0441}lick",
+    'greek spoof' => "\u{039F}\u{039A}",
+    'emoji family' => "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}",
+    'ellipses' => "wait\u{2026} now",
+    'flatten punctuation' => "wait\u{2014}now",
+    'combo mark spike' => "a\u{0301}\u{0301}\u{0301}b",
+] as $name => $input) {
+    assertSanitizeIdempotent("{$name} default", $input, false);
+    assertSanitizeIdempotent("{$name} flatten", $input, true);
+}
+
+for ($i = 0; $i < 24; $i++) {
+    $fuzz = makeUnicodeFuzzText(mt_rand(4, 24));
+    assertSanitizeIdempotent("fuzz {$i} default", $fuzz, false);
+    assertSanitizeIdempotent("fuzz {$i} flatten", $fuzz, true);
+}
 
 // ---------------------------------------------------------------------------
 // Summary
