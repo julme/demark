@@ -141,6 +141,12 @@ require_once __DIR__ . '/DemarkDiff.php';
         }
         .diff-legend i { font-style: normal; padding: 0.05em 0.3em; border-radius: 3px; }
         .diff-none { font-size: 0.85rem; color: #71717a; }
+        .hidden-stats {
+            margin-top: 0.5rem;
+            font-size: 0.78rem;
+            color: #6b7280;
+            line-height: 1.4;
+        }
     </style>
 </head>
 <body>
@@ -183,6 +189,28 @@ require_once __DIR__ . '/DemarkDiff.php';
             $diffOps = DemarkDiff::ops($raw, $clean);
             $diffChanged = DemarkDiff::hasChanges($diffOps);
             $diffHtml = DemarkDiff::render($diffOps);
+
+            $hiddenChannels = $stats['hidden_channels']['channels'] ?? [];
+            $hiddenChannelLabels = [
+                'zwsp' => 'ZWSP',
+                'zwnj' => 'ZWNJ',
+                'zwj' => 'ZWJ',
+                'word_joiner' => 'WJ',
+                'bidi' => 'BIDI',
+                'variation_selector' => 'VS',
+                'tag' => 'TAG',
+                'pua' => 'PUA',
+                'bom' => 'BOM',
+                'category_c_other' => 'C(other)',
+            ];
+
+            $hiddenSummaryParts = [];
+            foreach ($hiddenChannelLabels as $key => $label) {
+                $count = (int) ($hiddenChannels[$key] ?? 0);
+                if ($count > 0) {
+                    $hiddenSummaryParts[] = "{$label}={$count}";
+                }
+            }
         ?>
             <div class="result-area">
                 <div class="diff-info">
@@ -194,7 +222,13 @@ require_once __DIR__ . '/DemarkDiff.php';
                     <?php if ($stats['emoji_preserved'] > 0): ?>
                         &middot; <?= $stats['emoji_preserved'] ?> emoji préservé(s)
                     <?php endif; ?>
+                    &middot; <?= (int) ($stats['hidden_channels']['total'] ?? 0) ?> canal(x) caché(s) détecté(s)
                 </div>
+                <?php if ($hiddenSummaryParts !== []): ?>
+                    <p class="hidden-stats">
+                        Détail canaux cachés : <?= htmlspecialchars(implode(' · ', $hiddenSummaryParts), ENT_QUOTES, 'UTF-8') ?>
+                    </p>
+                <?php endif; ?>
                 <label for="result">
                     Résultat nettoyé
                     <span class="badge"><?= $after ?> caractères</span>

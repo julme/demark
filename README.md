@@ -58,7 +58,18 @@ $clean = DemarkSanitizer::sanitize($texte);                    // nettoyage simp
 $clean = DemarkSanitizer::sanitize($texte, true);              // + aplatir la typographie
 
 $stats = DemarkSanitizer::sanitizeWithStats($texte);
-// ['text' => ..., 'homoglyphs_replaced' => int, 'emoji_preserved' => int]
+// [
+//   'text' => ...,
+//   'homoglyphs_replaced' => int,
+//   'emoji_preserved' => int,
+//   'hidden_channels' => [
+//     'total' => int,
+//     'channels' => [
+//       'zwsp', 'zwnj', 'zwj', 'word_joiner', 'bidi',
+//       'variation_selector', 'tag', 'pua', 'bom', 'category_c_other'
+//     ]
+//   ]
+// ]
 ```
 
 ## Structure
@@ -71,6 +82,9 @@ public/
 tests/
   sanitize_test.php      Tests du pipeline (CLI, zéro dépendance)
   diff_test.php          Tests du diff
+  functional_ui_test.php Tests fonctionnels (sortie HTML index.php)
+  http_integration_test.php Tests d'intégration via php -S
+  run_all.sh             Lance l'ensemble des tests
 ```
 
 ## Tests
@@ -78,6 +92,10 @@ tests/
 ```sh
 php tests/sanitize_test.php
 php tests/diff_test.php
+php tests/functional_ui_test.php
+php tests/http_integration_test.php
+# ou simplement
+sh tests/run_all.sh
 ```
 
 ## Hors scope

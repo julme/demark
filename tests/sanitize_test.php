@@ -259,9 +259,11 @@ assertSame('mixed spaces and tabs collapsed', S("a \t b"), 'a b');
 
 assertSame('spoof click cyrillic es', S("\u{0441}lick"), 'click');
 assertSame('spoof paypal lookalikes', S("\u{0440}\u{0430}\u{0443}\u{0440}\u{0430}l"), 'paypal');
+assertSame('spoof uppercase cyrillic', S("\u{0410}\u{041E}\u{0420}\u{0421}\u{0415}\u{0425}\u{0423}"), 'AOPCEXY');
 assertSame('privet stays cyrillic', S('Привет'), 'Привет');
 assertSame('mixed real russian and spoof latin', S("Привет \u{0441}lick"), 'Привет click');
 assertSame('mixed real russian and spoof paypal', S("мир \u{0440}\u{0430}\u{0443}\u{0440}\u{0430}l"), 'мир paypal');
+assertSame('mixed real russian uppercase with lookalikes kept', S('ПРИВЕТ'), 'ПРИВЕТ');
 assertSame('lookalike-only word cyrillic o', S("\u{043E}\u{043E}\u{043E}"), 'ooo');
 assertSame('lookalike-only word cyrillic ha', S("\u{0445}\u{0445}\u{0445}"), 'xxx');
 assertSame('greek lookalike only OK', S("\u{039F}\u{039A}"), 'OK');
@@ -340,6 +342,25 @@ assertSame('spoof click stats text', $spoofStats['text'] ?? null, 'click');
 
 $oneArg = DemarkSanitizer::sanitize("keep\u{2014}dash");
 assertSame('default flatten is false via one-arg sanitize', $oneArg, "keep\u{2014}dash");
+
+// ---------------------------------------------------------------------------
+// Hidden channel analysis (before cleanup)
+// ---------------------------------------------------------------------------
+
+$analysis = DemarkSanitizer::sanitizeWithStats("a\u{200B}b\u{202E}c\u{FE00}d\u{E000}e\u{E0061}f");
+assertSame('hidden channels total', $analysis['hidden_channels']['total'] ?? null, 5);
+assertSame('hidden channels zwsp', $analysis['hidden_channels']['channels']['zwsp'] ?? null, 1);
+assertSame('hidden channels bidi', $analysis['hidden_channels']['channels']['bidi'] ?? null, 1);
+assertSame('hidden channels variation_selector', $analysis['hidden_channels']['channels']['variation_selector'] ?? null, 1);
+assertSame('hidden channels pua', $analysis['hidden_channels']['channels']['pua'] ?? null, 1);
+assertSame('hidden channels tag', $analysis['hidden_channels']['channels']['tag'] ?? null, 1);
+
+$cleanWithEmoji = DemarkSanitizer::sanitizeWithStats("x\u{263A}\u{FE0F}y");
+assertSame('emoji-only hidden channels not counted', $cleanWithEmoji['hidden_channels']['total'] ?? null, 0);
+
+$emptyAnalysis = DemarkSanitizer::sanitizeWithStats('');
+assertSame('empty has hidden_channels array', array_key_exists('hidden_channels', $emptyAnalysis), true);
+assertSame('empty hidden channels total', $emptyAnalysis['hidden_channels']['total'] ?? null, 0);
 
 // ---------------------------------------------------------------------------
 // Regression

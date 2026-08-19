@@ -10,11 +10,19 @@ final class DemarkSanitizer
     public static function sanitizeWithStats(string $text, bool $flattenTypography = false): array
     {
         if ($text === '') {
-            return ['text' => '', 'homoglyphs_replaced' => 0, 'emoji_preserved' => 0];
+            return [
+                'text' => '',
+                'homoglyphs_replaced' => 0,
+                'emoji_preserved' => 0,
+                'hidden_channels' => self::emptyHiddenChannelStats(),
+            ];
         }
 
         // 1. UTF-8 valide (supprime octets illégaux)
         $text = self::toValidUtf8($text);
+
+        // 1b. Analyse des canaux cachés AVANT nettoyage (hors emoji)
+        $hiddenChannels = self::analyzeHiddenChannels($text);
 
         // 2. BOM explicite
         $text = preg_replace('/\x{FEFF}/u', '', $text) ?? $text;
@@ -71,6 +79,7 @@ final class DemarkSanitizer
             'text' => $text,
             'homoglyphs_replaced' => $homoglyphsReplaced,
             'emoji_preserved' => $emojiPreserved,
+            'hidden_channels' => $hiddenChannels,
         ];
     }
 
@@ -99,6 +108,79 @@ final class DemarkSanitizer
         $text = preg_replace('/[\x{00AD}\x{034F}\x{115F}\x{1160}\x{17B4}\x{17B5}\x{180E}\x{3164}\x{FFA0}\x{2800}]/u', '', $text) ?? $text;
 
         return $text;
+    }
+
+    private static function analyzeHiddenChannels(string $text): array
+    {
+        [$emojiSafeText] = self::extractEmojiSequences($text);
+        $stats = self::emptyHiddenChannelStats();
+
+        if ($emojiSafeText === '') {
+            return $stats;
+        }
+
+        foreach (mb_str_split($emojiSafeText, 1, 'UTF-8') as $ch) {
+            $cp = mb_ord($ch, 'UTF-8');
+            if ($cp === false) {
+                continue;
+            }
+
+            if ($cp === 0x200B) {
+                $stats['channels']['zwsp']++;
+            } elseif ($cp === 0x200C) {
+                $stats['channels']['zwnj']++;
+            } elseif ($cp === 0x200D) {
+                $stats['channels']['zwj']++;
+            } elseif ($cp === 0x2060) {
+                $stats['channels']['word_joiner']++;
+            } elseif ($cp === 0xFEFF) {
+                $stats['channels']['bom']++;
+            } elseif (
+                $cp === 0x200E || $cp === 0x200F
+                || ($cp >= 0x202A && $cp <= 0x202E)
+                || $cp === 0x061C
+                || ($cp >= 0x2066 && $cp <= 0x2069)
+            ) {
+                $stats['channels']['bidi']++;
+            } elseif (
+                ($cp >= 0xFE00 && $cp <= 0xFE0F)
+                || ($cp >= 0xE0100 && $cp <= 0xE01EF)
+            ) {
+                $stats['channels']['variation_selector']++;
+            } elseif ($cp >= 0xE0000 && $cp <= 0xE007F) {
+                $stats['channels']['tag']++;
+            } elseif (
+                ($cp >= 0xE000 && $cp <= 0xF8FF)
+                || ($cp >= 0xF0000 && $cp <= 0xFFFFD)
+                || ($cp >= 0x100000 && $cp <= 0x10FFFD)
+            ) {
+                $stats['channels']['pua']++;
+            } elseif (preg_match('/[\p{C}&&[^\x{0009}\x{000A}\x{000D}]]/u', $ch) === 1) {
+                $stats['channels']['category_c_other']++;
+            }
+        }
+
+        $stats['total'] = array_sum($stats['channels']);
+        return $stats;
+    }
+
+    private static function emptyHiddenChannelStats(): array
+    {
+        return [
+            'total' => 0,
+            'channels' => [
+                'zwsp' => 0,
+                'zwnj' => 0,
+                'zwj' => 0,
+                'word_joiner' => 0,
+                'bidi' => 0,
+                'variation_selector' => 0,
+                'tag' => 0,
+                'pua' => 0,
+                'bom' => 0,
+                'category_c_other' => 0,
+            ],
+        ];
     }
 
     private static function extractEllipsisSequences(string $text): array
@@ -204,6 +286,9 @@ final class DemarkSanitizer
             "\u{0430}" => 'a', "\u{0435}" => 'e', "\u{043E}" => 'o',
             "\u{0440}" => 'p', "\u{0441}" => 'c', "\u{0443}" => 'y',
             "\u{0445}" => 'x', "\u{0456}" => 'i', "\u{0501}" => 'd',
+            "\u{0410}" => 'A', "\u{041E}" => 'O', "\u{0420}" => 'P',
+            "\u{0421}" => 'C', "\u{0415}" => 'E', "\u{0425}" => 'X',
+            "\u{0423}" => 'Y',
         ];
         static $greekMap = [
             "\u{0391}" => 'A', "\u{0392}" => 'B', "\u{0395}" => 'E',
@@ -256,7 +341,7 @@ final class DemarkSanitizer
     private static function hasDistinctiveCyrillic(string $word): bool
     {
         return preg_match(
-            '/(?![\x{0430}\x{0435}\x{043E}\x{0440}\x{0441}\x{0443}\x{0445}\x{0456}\x{0501}])\p{Cyrillic}/u',
+            '/(?![\x{0430}\x{0435}\x{043E}\x{0440}\x{0441}\x{0443}\x{0445}\x{0456}\x{0501}\x{0410}\x{041E}\x{0420}\x{0421}\x{0425}\x{0423}\x{0415}])\p{Cyrillic}/u',
             $word
         ) === 1;
     }
