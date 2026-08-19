@@ -33,10 +33,17 @@ final class DemarkSanitizer
             [$text, $ellipsisMap] = self::extractEllipsisSequences($text);
         }
 
-        // 4. NFKC — fusionne compatibilité, ligatures, alphabets mathématiques
+        // 4. Protéger certains caractères de compatibilité légitimes avant NFKC
+        [$text, $compatibilityMap] = self::protectCompatibilityTokens($text);
+
+        // 4b. NFKC — fusionne compatibilité, ligatures, alphabets mathématiques
         $normalized = \Normalizer::normalize($text, \Normalizer::FORM_KC);
         if ($normalized !== false) {
             $text = $normalized;
+        }
+
+        if ($compatibilityMap !== []) {
+            $text = self::restoreCompatibilityTokens($text, $compatibilityMap);
         }
 
         // 5. Limiter les marques diacritiques consécutives
@@ -200,6 +207,111 @@ final class DemarkSanitizer
         }, $text) ?? $text;
 
         return [$text, $map];
+    }
+
+    private static function protectCompatibilityTokens(string $text): array
+    {
+        static $compatibilityMap = null;
+        if ($compatibilityMap === null) {
+            $compatibilityMap = self::compatibilityProtectedMap();
+            if (!is_array($compatibilityMap)) {
+                $compatibilityMap = [];
+            }
+
+            uksort($compatibilityMap, static fn(string $a, string $b): int => mb_strlen($b, 'UTF-8') <=> mb_strlen($a, 'UTF-8'));
+            $compatibilityMap = array_filter($compatibilityMap, static fn(string $value): bool => $value !== '');
+        }
+
+        if ($text === '' || $compatibilityMap === []) {
+            return [$text, []];
+        }
+
+        $prefix = '@@DMK_COMP';
+        while (str_contains($text, $prefix)) {
+            $prefix .= 'X';
+        }
+
+        $tokens = array_keys($compatibilityMap);
+        if ($tokens === []) {
+            return [$text, []];
+        }
+
+        $pattern = '/(' . implode('|', array_map(static fn(string $token): string => preg_quote($token, '/'), $tokens)) . ')/u';
+
+        $replacementMap = [];
+        $count = 0;
+        $text = preg_replace_callback($pattern, static function (array $m) use (&$replacementMap, &$count, $prefix, $compatibilityMap): string {
+            $key = $prefix . $count . '@@';
+            $replacementMap[$key] = $compatibilityMap[$m[0]] ?? $m[0];
+            $count++;
+            return $key;
+        }, $text) ?? $text;
+
+        return [$text, $replacementMap];
+    }
+
+    private static function restoreCompatibilityTokens(string $text, array $map): string
+    {
+        if ($map === []) {
+            return $text;
+        }
+
+        return strtr($text, $map);
+    }
+
+    private static function compatibilityProtectedMap(): array
+    {
+        return [
+            // Ordinal and numero signs
+            "\u{00AA}" => 'a',
+            "\u{00BA}" => 'o',
+            "\u{2116}" => 'No',
+
+            // Superscript digits
+            "\u{00B2}" => '2',
+            "\u{00B3}" => '3',
+            "\u{00B9}" => '1',
+            "\u{2070}" => '0',
+            "\u{2074}" => '4',
+            "\u{2075}" => '5',
+            "\u{2076}" => '6',
+            "\u{2077}" => '7',
+            "\u{2078}" => '8',
+            "\u{2079}" => '9',
+
+            // Subscript digits
+            "\u{2080}" => '0',
+            "\u{2081}" => '1',
+            "\u{2082}" => '2',
+            "\u{2083}" => '3',
+            "\u{2084}" => '4',
+            "\u{2085}" => '5',
+            "\u{2086}" => '6',
+            "\u{2087}" => '7',
+            "\u{2088}" => '8',
+            "\u{2089}" => '9',
+
+            // Common compatibility fractions
+            "\u{00BC}" => '1' . "\u{2044}" . '4',
+            "\u{00BD}" => '1' . "\u{2044}" . '2',
+            "\u{00BE}" => '3' . "\u{2044}" . '4',
+            "\u{2150}" => '1' . "\u{2044}" . '7',
+            "\u{2151}" => '1' . "\u{2044}" . '9',
+            "\u{2152}" => '1' . "\u{2044}" . '10',
+            "\u{2153}" => '1' . "\u{2044}" . '3',
+            "\u{2154}" => '2' . "\u{2044}" . '3',
+            "\u{2155}" => '1' . "\u{2044}" . '5',
+            "\u{2156}" => '2' . "\u{2044}" . '5',
+            "\u{2157}" => '3' . "\u{2044}" . '5',
+            "\u{2158}" => '4' . "\u{2044}" . '5',
+            "\u{2159}" => '1' . "\u{2044}" . '6',
+            "\u{215A}" => '5' . "\u{2044}" . '6',
+            "\u{215B}" => '1' . "\u{2044}" . '8',
+            "\u{215C}" => '3' . "\u{2044}" . '8',
+            "\u{215D}" => '5' . "\u{2044}" . '8',
+            "\u{215E}" => '7' . "\u{2044}" . '8',
+            "\u{215F}" => '1' . "\u{2044}",
+        ];
     }
 
     private static function limitConsecutiveCombiningMarks(string $text, int $maxConsecutiveMarks = 2): string

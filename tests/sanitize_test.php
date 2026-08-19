@@ -234,6 +234,11 @@ assertSame('fullwidth A', S("\u{FF21}"), 'A');
 assertSame('math bold a', S("\u{1D5EE}"), 'a');
 assertSame('ligature in word', S("ef\u{FB01}cient"), 'efficient');
 assertSame('fullwidth word', S("\u{FF28}\u{FF29}"), 'HI');
+assertSame('superscript preserved in compat', S("m\u{00B2}"), 'm2');
+assertSame('subscript preserved', S("x\u{2080}y"), 'x0y');
+assertSame('compatibility fractions preserved', S("\u{00BC}"), "1\u{2044}4");
+assertSame('ordinal preserved', S("\u{2116} 1"), 'No 1');
+assertSame('superscript mapping preserved', S("x\u{00B2}y\u{00B3}"), 'x2y3');
 
 // ---------------------------------------------------------------------------
 // Spaces / line endings
