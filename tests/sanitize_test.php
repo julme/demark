@@ -259,7 +259,9 @@ assertSame('mixed spaces and tabs collapsed', S("a \t b"), 'a b');
 
 assertSame('spoof click cyrillic es', S("\u{0441}lick"), 'click');
 assertSame('spoof paypal lookalikes', S("\u{0440}\u{0430}\u{0443}\u{0440}\u{0430}l"), 'paypal');
+assertSame('spoof lowercase cyrillic chain', S("\u{0430}\u{043E}\u{0440}\u{0441}\u{0435}\u{0445}\u{0443}"), 'aopcexy');
 assertSame('spoof uppercase cyrillic', S("\u{0410}\u{041E}\u{0420}\u{0421}\u{0415}\u{0425}\u{0423}"), 'AOPCEXY');
+assertSame('uppercase with distinctive Cyrillic stays', S("\u{0410}\u{0413}\u{041e}"), "\u{0410}\u{0413}\u{041e}");
 assertSame('privet stays cyrillic', S('Привет'), 'Привет');
 assertSame('mixed real russian and spoof latin', S("Привет \u{0441}lick"), 'Привет click');
 assertSame('mixed real russian and spoof paypal', S("мир \u{0440}\u{0430}\u{0443}\u{0440}\u{0430}l"), 'мир paypal');

@@ -282,23 +282,8 @@ final class DemarkSanitizer
 
     private static function latinizeMixedLookalikes(string $text): array
     {
-        static $cyrMap = [
-            "\u{0430}" => 'a', "\u{0435}" => 'e', "\u{043E}" => 'o',
-            "\u{0440}" => 'p', "\u{0441}" => 'c', "\u{0443}" => 'y',
-            "\u{0445}" => 'x', "\u{0456}" => 'i', "\u{0501}" => 'd',
-            "\u{0410}" => 'A', "\u{041E}" => 'O', "\u{0420}" => 'P',
-            "\u{0421}" => 'C', "\u{0415}" => 'E', "\u{0425}" => 'X',
-            "\u{0423}" => 'Y',
-        ];
-        static $greekMap = [
-            "\u{0391}" => 'A', "\u{0392}" => 'B', "\u{0395}" => 'E',
-            "\u{0397}" => 'H', "\u{0399}" => 'I', "\u{039A}" => 'K',
-            "\u{039C}" => 'M', "\u{039D}" => 'N', "\u{039F}" => 'O',
-            "\u{03A1}" => 'P', "\u{03A4}" => 'T', "\u{03A5}" => 'Y',
-            "\u{03A7}" => 'X', "\u{03B1}" => 'a', "\u{03BF}" => 'o',
-            "\u{03BD}" => 'v', "\u{03C1}" => 'p', "\u{03C5}" => 'u',
-            "\u{03F2}" => 'c', "\u{03F3}" => 'j',
-        ];
+        $cyrMap = self::cyrillicLookalikeMap();
+        $greekMap = self::greekLookalikeMap();
 
         $parts = preg_split('/([\s\p{P}]+)/u', $text, -1, PREG_SPLIT_DELIM_CAPTURE);
         if ($parts === false) {
@@ -340,10 +325,48 @@ final class DemarkSanitizer
 
     private static function hasDistinctiveCyrillic(string $word): bool
     {
-        return preg_match(
-            '/(?![\x{0430}\x{0435}\x{043E}\x{0440}\x{0441}\x{0443}\x{0445}\x{0456}\x{0501}\x{0410}\x{041E}\x{0420}\x{0421}\x{0425}\x{0423}\x{0415}])\p{Cyrillic}/u',
-            $word
-        ) === 1;
+        static $nonDistinctive = null;
+
+        if ($nonDistinctive === null) {
+            $nonDistinctive = array_fill_keys(array_keys(self::cyrillicLookalikeMap()), true);
+        }
+
+        foreach (mb_str_split($word, 1, 'UTF-8') as $ch) {
+            if (preg_match('/\p{Cyrillic}/u', $ch) !== 1) {
+                continue;
+            }
+
+            if (!isset($nonDistinctive[$ch])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static function cyrillicLookalikeMap(): array
+    {
+        return [
+            "\u{0430}" => 'a', "\u{0435}" => 'e', "\u{043E}" => 'o',
+            "\u{0440}" => 'p', "\u{0441}" => 'c', "\u{0443}" => 'y',
+            "\u{0445}" => 'x', "\u{0456}" => 'i', "\u{0501}" => 'd',
+            "\u{0410}" => 'A', "\u{041E}" => 'O', "\u{0420}" => 'P',
+            "\u{0421}" => 'C', "\u{0415}" => 'E', "\u{0425}" => 'X',
+            "\u{0423}" => 'Y',
+        ];
+    }
+
+    private static function greekLookalikeMap(): array
+    {
+        return [
+            "\u{0391}" => 'A', "\u{0392}" => 'B', "\u{0395}" => 'E',
+            "\u{0397}" => 'H', "\u{0399}" => 'I', "\u{039A}" => 'K',
+            "\u{039C}" => 'M', "\u{039D}" => 'N', "\u{039F}" => 'O',
+            "\u{03A1}" => 'P', "\u{03A4}" => 'T', "\u{03A5}" => 'Y',
+            "\u{03A7}" => 'X', "\u{03B1}" => 'a', "\u{03BF}" => 'o',
+            "\u{03BD}" => 'v', "\u{03C1}" => 'p', "\u{03C5}" => 'u',
+            "\u{03F2}" => 'c', "\u{03F3}" => 'j',
+        ];
     }
 
     private static function hasDistinctiveGreek(string $word): bool
