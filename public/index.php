@@ -1,5 +1,6 @@
 <?php declare(strict_types=1);
 require_once __DIR__ . '/DemarkSanitizer.php';
+require_once __DIR__ . '/DemarkDiff.php';
 ?>
 <!DOCTYPE html>
 <html lang="fr">
@@ -95,6 +96,51 @@ require_once __DIR__ . '/DemarkSanitizer.php';
             font-size: 0.8rem;
             margin-bottom: 0.75rem;
         }
+        .diff-wrap { margin-top: 1.25rem; }
+        .diff-wrap label { margin-bottom: 0.4rem; }
+        .diff-view {
+            padding: 0.75rem;
+            border: 1px solid #e4e4e7;
+            border-radius: 8px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 0.9rem;
+            line-height: 1.75;
+            white-space: pre-wrap;
+            word-break: break-word;
+            background: #fafafa;
+        }
+        .diff-del {
+            background: #fecaca;
+            color: #991b1b;
+            text-decoration: line-through;
+            border-radius: 3px;
+        }
+        .diff-ins {
+            background: #bbf7d0;
+            color: #166534;
+            text-decoration: none;
+            border-radius: 3px;
+        }
+        .diff-ghost {
+            display: inline-block;
+            font-size: 0.68em;
+            font-weight: 700;
+            letter-spacing: 0.03em;
+            text-decoration: none;
+            padding: 0.05em 0.35em;
+            border-radius: 999px;
+            vertical-align: 0.1em;
+            line-height: 1.4;
+        }
+        .diff-del .diff-ghost { background: #f87171; color: #7f1d1d; }
+        .diff-ins .diff-ghost { background: #4ade80; color: #14532d; }
+        .diff-legend {
+            margin-top: 0.4rem;
+            font-size: 0.75rem;
+            color: #71717a;
+        }
+        .diff-legend i { font-style: normal; padding: 0.05em 0.3em; border-radius: 3px; }
+        .diff-none { font-size: 0.85rem; color: #71717a; }
     </style>
 </head>
 <body>
@@ -134,6 +180,9 @@ require_once __DIR__ . '/DemarkSanitizer.php';
             $before = mb_strlen($raw);
             $after = mb_strlen($clean);
             $diff = $before - $after;
+            $diffOps = DemarkDiff::ops($raw, $clean);
+            $diffChanged = DemarkDiff::hasChanges($diffOps);
+            $diffHtml = DemarkDiff::render($diffOps);
         ?>
             <div class="result-area">
                 <div class="diff-info">
@@ -151,6 +200,19 @@ require_once __DIR__ . '/DemarkSanitizer.php';
                     <span class="badge"><?= $after ?> caractères</span>
                 </label>
                 <textarea id="result" readonly><?= htmlspecialchars($clean, ENT_QUOTES, 'UTF-8') ?></textarea>
+                <div class="diff-wrap">
+                    <label>Détail des changements</label>
+                    <?php if ($diffChanged): ?>
+                        <div class="diff-view"><?= $diffHtml ?></div>
+                        <p class="diff-legend">
+                            <i class="diff-del">rouge</i> retiré
+                            &middot; <i class="diff-ins">vert</i> ajouté / remplacé
+                            &middot; pastilles = caractères invisibles
+                        </p>
+                    <?php else: ?>
+                        <p class="diff-none">Aucun changement.</p>
+                    <?php endif; ?>
+                </div>
             </div>
         <?php } ?>
 
