@@ -25,7 +25,7 @@ Option qui convertit certains symboles typographiques en équivalents ASCII (`�
 Propriété de stabilité : une seconde passe ne change plus rien (`sanitize(sanitize(x)) === sanitize(x)`).
 
 ## NFKC
-`Normalization Form Compatibility Composition` (Unicode). Normalise les formes de compatibilité (`ﬁ` -> `fi`) pour casser certains canaux cachés.
+`Normalization Form Compatibility Composition` (Unicode). Normalise les formes de compatibilité (`ﬁ` -> `fi`) pour casser certains canaux cachés. Les exposants, indices, fractions vulgaires et ordinaux (`m²`, `½`, `1ºC`) sont extraits avant cette étape puis restaurés, pour ne pas perdre le glyphe.
 
 ## Placeholder
 Jeton de remplacement temporaire pour conserver un segment durant une étape de traitement puis le remettre après.

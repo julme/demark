@@ -28,6 +28,7 @@ Les nettoyeurs naïfs forcent l'ASCII et détruisent le contenu au passage (`caf
 - Accents et lettres UTF-8 légitimes (français, cyrillique réel, grec réel, CJK…)
 - Emoji composés : ZWJ (`👨‍👩‍👧`), drapeaux, tons de peau, keycaps, VS15/16
 - Chiffres, ponctuation visible, symboles mathématiques
+- Exposants, indices, fractions vulgaires, signes ordinaux et numero (`m²`, `x₀`, `½`, `1ºC`, `№`)
 - Structure du texte (paragraphes)
 
 En option (case à cocher), la ponctuation typographique signature-LLM peut être aplatie : tirets cadratins → `-`, guillemets courbes → `"`, ellipse → `...`. Désactivé par défaut pour préserver la typographie française.

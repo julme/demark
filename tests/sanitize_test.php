@@ -234,11 +234,32 @@ assertSame('fullwidth A', S("\u{FF21}"), 'A');
 assertSame('math bold a', S("\u{1D5EE}"), 'a');
 assertSame('ligature in word', S("ef\u{FB01}cient"), 'efficient');
 assertSame('fullwidth word', S("\u{FF28}\u{FF29}"), 'HI');
-assertSame('superscript preserved in compat', S("m\u{00B2}"), 'm2');
-assertSame('subscript preserved', S("x\u{2080}y"), 'x0y');
-assertSame('compatibility fractions preserved', S("\u{00BC}"), "1\u{2044}4");
-assertSame('ordinal preserved', S("\u{2116} 1"), 'No 1');
-assertSame('superscript mapping preserved', S("x\u{00B2}y\u{00B3}"), 'x2y3');
+assertSame('superscript 2 kept', S("m\u{00B2}"), "m\u{00B2}");
+assertSame('superscript 3 kept', S("x\u{00B3}"), "x\u{00B3}");
+assertSame('superscript 1 kept', S("x\u{00B9}"), "x\u{00B9}");
+assertSame('superscript 0 kept', S("x\u{2070}"), "x\u{2070}");
+assertSame('subscript 0 kept', S("x\u{2080}y"), "x\u{2080}y");
+assertSame('vulgar fraction 1/4 kept', S("\u{00BC}"), "\u{00BC}");
+assertSame('vulgar fraction 1/2 kept', S("\u{00BD}"), "\u{00BD}");
+assertSame('vulgar fraction 3/4 kept', S("\u{00BE}"), "\u{00BE}");
+assertSame('vulgar fraction 1/3 kept', S("\u{2153}"), "\u{2153}");
+assertSame('numero sign kept', S("\u{2116} 1"), "\u{2116} 1");
+assertSame('feminine ordinal kept', S("1\u{00AA}"), "1\u{00AA}");
+assertSame('masculine ordinal kept in 1oC', S("1\u{00BA}C"), "1\u{00BA}C");
+assertSame('degree sign not folded by nfkc', S("1\u{00B0}C"), "1\u{00B0}C");
+assertSame('mixed protected and nfkc', S("m\u{00B2} \u{FB01}"), "m\u{00B2} fi");
+assertSame('protected plus zwsp', S("m\u{200B}\u{00B2}"), "m\u{00B2}");
+assertSame('compat placeholder collision', S("@@DMK_COMP0@@\u{00B2}"), "@@DMK_COMP0@@\u{00B2}");
+
+$protected = DemarkSanitizer::compatibilityProtectedCharacters();
+assertTrue('protected list is non-empty', $protected !== []);
+foreach ($protected as $ch) {
+    $cp = sprintf('U+%04X', mb_ord($ch, 'UTF-8'));
+    $folded = \Normalizer::normalize($ch, \Normalizer::FORM_KC);
+    assertTrue("protected {$cp} would fold under NFKC", is_string($folded) && $folded !== $ch);
+    assertSame("protected {$cp} kept by sanitize", S($ch), $ch);
+    assertSanitizeIdempotent("protected {$cp}", $ch, false);
+}
 
 // ---------------------------------------------------------------------------
 // Spaces / line endings
@@ -412,6 +433,8 @@ foreach ([
     'ellipses' => "wait\u{2026} now",
     'flatten punctuation' => "wait\u{2014}now",
     'combo mark spike' => "a\u{0301}\u{0301}\u{0301}b",
+    'superscript unit' => "25 m\u{00B2}",
+    'fractions and numero' => "\u{00BD} \u{2116} 1\u{00BA}C",
 ] as $name => $input) {
     assertSanitizeIdempotent("{$name} default", $input, false);
     assertSanitizeIdempotent("{$name} flatten", $input, true);

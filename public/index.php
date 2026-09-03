@@ -88,6 +88,7 @@ require_once __DIR__ . '/DemarkDiff.php';
         }
         .info ul { margin-left: 1.2rem; margin-top: 0.25rem; }
         .info li { margin-bottom: 0.15rem; }
+        .info code { font-size: 0.9em; }
         .diff-info {
             background: #fef9c3;
             color: #854d0e;
@@ -269,6 +270,7 @@ require_once __DIR__ . '/DemarkDiff.php';
             <ul>
                 <li>Toutes les lettres et accents UTF-8 légitimes (français, cyrillique réel, grec réel, CJK…)</li>
                 <li>Chiffres, ponctuation visible, symboles mathématiques, emoji</li>
+                <li>Exposants, indices, fractions vulgaires, ordinaux (<code>m²</code>, <code>½</code>, <code>1ºC</code>, <code>№</code>)</li>
                 <li>La structure du texte (paragraphes)</li>
             </ul>
         </div>

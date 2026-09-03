@@ -130,6 +130,8 @@ assertMatch('functional UI reports zero hidden channels for emoji', $emojiOnly, 
 assertContains('functional UI keeps left emoji context', $emojiOnly, 'x');
 assertContains('functional UI keeps right emoji context', $emojiOnly, 'y');
 assertSame('functional UI keeps emoji visible', extractResultText($emojiOnly), "x\u{263A}\u{FE0F}y");
+assertContains('functional UI uses code for superscript example', $withoutHidden, '<code>m²</code>');
+assertNotContains('functional UI has no markdown backticks in examples', $withoutHidden, '`m²`');
 
 // ---------------------------------------------------------------------------
 // Summary

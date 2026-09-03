@@ -7,6 +7,14 @@ final class DemarkSanitizer
         return self::sanitizeWithStats($text, $flattenTypography)['text'];
     }
 
+    /**
+     * @return array{
+     *     text: string,
+     *     homoglyphs_replaced: int,
+     *     emoji_preserved: int,
+     *     hidden_channels: array{total: int, channels: array<string, int>}
+     * }
+     */
     public static function sanitizeWithStats(string $text, bool $flattenTypography = false): array
     {
         if ($text === '') {
@@ -117,6 +125,9 @@ final class DemarkSanitizer
         return $text;
     }
 
+    /**
+     * @return array{total: int, channels: array<string, int>}
+     */
     private static function analyzeHiddenChannels(string $text): array
     {
         [$emojiSafeText] = self::extractEmojiSequences($text);
@@ -171,6 +182,9 @@ final class DemarkSanitizer
         return $stats;
     }
 
+    /**
+     * @return array{total: int, channels: array<string, int>}
+     */
     private static function emptyHiddenChannelStats(): array
     {
         return [
@@ -190,6 +204,9 @@ final class DemarkSanitizer
         ];
     }
 
+    /**
+     * @return array{0: string, 1: array<string, string>}
+     */
     private static function extractEllipsisSequences(string $text): array
     {
         $prefix = '@@DMK_ELL';
@@ -209,21 +226,26 @@ final class DemarkSanitizer
         return [$text, $map];
     }
 
+    /**
+     * @return array{0: string, 1: array<string, string>}
+     */
     private static function protectCompatibilityTokens(string $text): array
     {
-        static $compatibilityMap = null;
-        if ($compatibilityMap === null) {
-            $compatibilityMap = self::compatibilityProtectedMap();
-            if (!is_array($compatibilityMap)) {
-                $compatibilityMap = [];
-            }
-
-            uksort($compatibilityMap, static fn(string $a, string $b): int => mb_strlen($b, 'UTF-8') <=> mb_strlen($a, 'UTF-8'));
-            $compatibilityMap = array_filter($compatibilityMap, static fn(string $value): bool => $value !== '');
+        if ($text === '') {
+            return [$text, []];
         }
 
-        if ($text === '' || $compatibilityMap === []) {
+        $tokens = self::compatibilityProtectedCharacters();
+        if ($tokens === []) {
             return [$text, []];
+        }
+
+        static $pattern = null;
+        if ($pattern === null) {
+            $pattern = '/[' . implode('', array_map(
+                static fn(string $token): string => preg_quote($token, '/'),
+                $tokens
+            )) . ']/u';
         }
 
         $prefix = '@@DMK_COMP';
@@ -231,18 +253,11 @@ final class DemarkSanitizer
             $prefix .= 'X';
         }
 
-        $tokens = array_keys($compatibilityMap);
-        if ($tokens === []) {
-            return [$text, []];
-        }
-
-        $pattern = '/(' . implode('|', array_map(static fn(string $token): string => preg_quote($token, '/'), $tokens)) . ')/u';
-
         $replacementMap = [];
         $count = 0;
-        $text = preg_replace_callback($pattern, static function (array $m) use (&$replacementMap, &$count, $prefix, $compatibilityMap): string {
+        $text = preg_replace_callback($pattern, static function (array $m) use (&$replacementMap, &$count, $prefix): string {
             $key = $prefix . $count . '@@';
-            $replacementMap[$key] = $compatibilityMap[$m[0]] ?? $m[0];
+            $replacementMap[$key] = $m[0];
             $count++;
             return $key;
         }, $text) ?? $text;
@@ -250,6 +265,9 @@ final class DemarkSanitizer
         return [$text, $replacementMap];
     }
 
+    /**
+     * @param array<string, string> $map
+     */
     private static function restoreCompatibilityTokens(string $text, array $map): string
     {
         if ($map === []) {
@@ -259,59 +277,43 @@ final class DemarkSanitizer
         return strtr($text, $map);
     }
 
-    private static function compatibilityProtectedMap(): array
+    /**
+     * Compatibility glyphs kept as themselves around NFKC.
+     * Ligatures, fullwidth and mathematical alphabets still fold.
+     *
+     * @return list<string>
+     */
+    public static function compatibilityProtectedCharacters(): array
     {
-        return [
-            // Ordinal and numero signs
-            "\u{00AA}" => 'a',
-            "\u{00BA}" => 'o',
-            "\u{2116}" => 'No',
+        static $chars = null;
+        if ($chars !== null) {
+            return $chars;
+        }
 
-            // Superscript digits
-            "\u{00B2}" => '2',
-            "\u{00B3}" => '3',
-            "\u{00B9}" => '1',
-            "\u{2070}" => '0',
-            "\u{2074}" => '4',
-            "\u{2075}" => '5',
-            "\u{2076}" => '6',
-            "\u{2077}" => '7',
-            "\u{2078}" => '8',
-            "\u{2079}" => '9',
-
-            // Subscript digits
-            "\u{2080}" => '0',
-            "\u{2081}" => '1',
-            "\u{2082}" => '2',
-            "\u{2083}" => '3',
-            "\u{2084}" => '4',
-            "\u{2085}" => '5',
-            "\u{2086}" => '6',
-            "\u{2087}" => '7',
-            "\u{2088}" => '8',
-            "\u{2089}" => '9',
-
-            // Common compatibility fractions
-            "\u{00BC}" => '1' . "\u{2044}" . '4',
-            "\u{00BD}" => '1' . "\u{2044}" . '2',
-            "\u{00BE}" => '3' . "\u{2044}" . '4',
-            "\u{2150}" => '1' . "\u{2044}" . '7',
-            "\u{2151}" => '1' . "\u{2044}" . '9',
-            "\u{2152}" => '1' . "\u{2044}" . '10',
-            "\u{2153}" => '1' . "\u{2044}" . '3',
-            "\u{2154}" => '2' . "\u{2044}" . '3',
-            "\u{2155}" => '1' . "\u{2044}" . '5',
-            "\u{2156}" => '2' . "\u{2044}" . '5',
-            "\u{2157}" => '3' . "\u{2044}" . '5',
-            "\u{2158}" => '4' . "\u{2044}" . '5',
-            "\u{2159}" => '1' . "\u{2044}" . '6',
-            "\u{215A}" => '5' . "\u{2044}" . '6',
-            "\u{215B}" => '1' . "\u{2044}" . '8',
-            "\u{215C}" => '3' . "\u{2044}" . '8',
-            "\u{215D}" => '5' . "\u{2044}" . '8',
-            "\u{215E}" => '7' . "\u{2044}" . '8',
-            "\u{215F}" => '1' . "\u{2044}",
+        $chars = [
+            "\u{00AA}", "\u{00BA}", "\u{2116}",
+            "\u{00B2}", "\u{00B3}", "\u{00B9}",
+            "\u{2070}", "\u{2071}", "\u{2074}", "\u{2075}",
+            "\u{2076}", "\u{2077}", "\u{2078}", "\u{2079}",
+            "\u{207A}", "\u{207B}", "\u{207C}", "\u{207D}",
+            "\u{207E}", "\u{207F}",
+            "\u{2080}", "\u{2081}", "\u{2082}", "\u{2083}",
+            "\u{2084}", "\u{2085}", "\u{2086}", "\u{2087}",
+            "\u{2088}", "\u{2089}", "\u{208A}", "\u{208B}",
+            "\u{208C}", "\u{208D}", "\u{208E}",
+            "\u{2090}", "\u{2091}", "\u{2092}", "\u{2093}",
+            "\u{2094}", "\u{2095}", "\u{2096}", "\u{2097}",
+            "\u{2098}", "\u{2099}", "\u{209A}", "\u{209B}",
+            "\u{209C}",
+            "\u{00BC}", "\u{00BD}", "\u{00BE}",
+            "\u{2150}", "\u{2151}", "\u{2152}", "\u{2153}",
+            "\u{2154}", "\u{2155}", "\u{2156}", "\u{2157}",
+            "\u{2158}", "\u{2159}", "\u{215A}", "\u{215B}",
+            "\u{215C}", "\u{215D}", "\u{215E}", "\u{215F}",
+            "\u{2189}",
         ];
+
+        return $chars;
     }
 
     private static function limitConsecutiveCombiningMarks(string $text, int $maxConsecutiveMarks = 2): string
@@ -341,6 +343,9 @@ final class DemarkSanitizer
         return $out;
     }
 
+    /**
+     * @param array<string, string> $map
+     */
     private static function restoreEllipsisSequences(string $text, array $map): string
     {
         if ($map === []) {
@@ -349,6 +354,9 @@ final class DemarkSanitizer
         return strtr($text, $map);
     }
 
+    /**
+     * @return array{0: string, 1: array<string, string>, 2: int}
+     */
     private static function extractEmojiSequences(string $text): array
     {
         $prefix = '@@DMK';
@@ -384,6 +392,9 @@ final class DemarkSanitizer
         return [$text, $map, $count];
     }
 
+    /**
+     * @param array<string, string> $map
+     */
     private static function restoreEmojiSequences(string $text, array $map): string
     {
         if ($map === []) {
@@ -392,6 +403,9 @@ final class DemarkSanitizer
         return strtr($text, $map);
     }
 
+    /**
+     * @return array{0: string, 1: int}
+     */
     private static function latinizeMixedLookalikes(string $text): array
     {
         $cyrMap = self::cyrillicLookalikeMap();
@@ -456,6 +470,9 @@ final class DemarkSanitizer
         return false;
     }
 
+    /**
+     * @return array<string, string>
+     */
     private static function cyrillicLookalikeMap(): array
     {
         return [
@@ -468,6 +485,9 @@ final class DemarkSanitizer
         ];
     }
 
+    /**
+     * @return array<string, string>
+     */
     private static function greekLookalikeMap(): array
     {
         return [
